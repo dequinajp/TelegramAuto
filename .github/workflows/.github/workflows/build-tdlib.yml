@@ -1,0 +1,43 @@
+name: Build TDLib Android Dependencies
+on:
+  workflow_dispatch:
+
+jobs:
+  tdlib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout official TDLib source
+        uses: actions/checkout@v4
+        with:
+          repository: tdlib/td
+          path: td
+      - name: Build TDLib Java interface with official Dockerfile
+        run: |
+          cd td/example/android
+          docker build --build-arg TDLIB_INTERFACE=Java --output "${GITHUB_WORKSPACE}/tdlib-output" .
+      - name: Inspect official build outputs
+        run: |
+          find tdlib-output -maxdepth 3 -type f | head -50
+          test -f tdlib-output/tdlib.zip
+      - name: Package app-ready dependencies
+        run: |
+          mkdir -p staging app-ready/app/libs app-ready/app/src/main/jniLibs
+          unzip -q tdlib-output/tdlib.zip -d staging
+          find staging -type f -name 'TdApi.java' -o -name 'Client.java'
+          JAVA_DIR=$(find staging -type f -name TdApi.java -print -quit | sed 's@/org/drinkless/tdlib/TdApi.java@@')
+          test -n "$JAVA_DIR"
+          test -f "$JAVA_DIR/org/drinkless/tdlib/Client.java"
+          mkdir -p classes
+          javac -d classes -cp "$ANDROID_HOME/platforms/android-35/android.jar" "$JAVA_DIR/org/drinkless/tdlib/Client.java" "$JAVA_DIR/org/drinkless/tdlib/TdApi.java"
+          jar cf app-ready/app/libs/tdlib.jar -C classes .
+          LIB_DIR=$(find staging -type f -name libtdjni.so -print -quit | sed 's@/[^/]*/libtdjni.so@@')
+          test -n "$LIB_DIR"
+          cp -R "$LIB_DIR"/* app-ready/app/src/main/jniLibs/
+          find app-ready -type f
+      - name: Upload TDLib dependencies
+        uses: actions/upload-artifact@v4
+        with:
+          name: tdlib-android-java-dependencies
+          path: app-ready/
+          if-no-files-found: error
