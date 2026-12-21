@@ -29,8 +29,21 @@ jobs:
           test -n "$JAVA_DIR"
           test -f "$JAVA_DIR/org/drinkless/tdlib/Client.java"
           mkdir -p classes
-          javac -d classes -cp "$ANDROID_HOME/platforms/android-35/android.jar" "$JAVA_DIR/org/drinkless/tdlib/Client.java" "$JAVA_DIR/org/drinkless/tdlib/TdApi.java"
-          jar cf app-ready/app/libs/tdlib.jar -C classes .
+
+# Download AndroidX annotations
+curl -fL --retry 3 \
+  -o annotation.jar \
+  "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/1.4.0/annotation-1.4.0.jar"
+
+# Compile TDLib Java bindings
+javac \
+  -d classes \
+  -cp "$ANDROID_HOME/platforms/android-35/android.jar:annotation.jar" \
+  "$JAVA_DIR/org/drinkless/tdlib/Client.java" \
+  "$JAVA_DIR/org/drinkless/tdlib/TdApi.java"
+
+# Package the Java classes
+jar cf app-ready/app/libs/tdlib.jar -C classes .
           LIB_DIR=$(find staging -type f -name libtdjni.so -print -quit | sed 's@/[^/]*/libtdjni.so@@')
           test -n "$LIB_DIR"
           cp -R "$LIB_DIR"/* app-ready/app/src/main/jniLibs/
